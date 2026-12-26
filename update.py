@@ -18,6 +18,11 @@ ALIAS = {'manchester united':'man united','manchester city':'man city','nottingh
 MIX = {'g':.5, 't':.3, 's':.1, 'c':.1}
 COLS = {'g':('FTHG','FTAG'), 't':('HST','AST'), 's':('HS','AS'), 'c':('HC','AC')}
 HALF_LIFE = 90
+RULES = 2
+MIN_ODD = 1.30
+MIN_PROB = .50
+HOME_LEAN = .06
+FORM_LEAN = .06
 DAILY_ODDS_CALLS = 12   # per run; the free plan allows 100 requests a day
 
 def get(url, headers=None):
@@ -99,13 +104,31 @@ def model(rows, h, a, date):
     g = {(i, j): P(i, l) * P(j, m) for i in range(11) for j in range(11)}
     s = sum(g.values())
     f = lambda cond: sum(v for (i, j), v in g.items() if cond(i, j)) / s
-    return f(lambda i, j: i > j), f(lambda i, j: i == j), f(lambda i, j: i < j), f(lambda i, j: i + j > 1)
+    return f(lambda i, j: i > j), f(lambda i, j: i == j), f(lambda i, j: i < j), f(lambda i, j: i + j > 1), f(lambda i, j: i + j > 2)
 
-def choose(p):
-    h, d, a, over = p
-    if max(h, a) >= .55: return ('1', h) if h > a else ('2', a)
-    if over >= .78: return ('Over 1.5', over)
-    return ('1X', h + d) if h > a else ('X2', a + d)
+def probabilities(p):
+    h, d, a, _, over25 = p
+    return {'1':h, '2':a, '1X':h+d, 'X2':a+d, 'Over 1.5':p[3], 'Over 2.5':over25, 'Under 2.5':1-over25}
+
+def home_form(rows, team, date):
+    """Share of points the home side took from its last 5 home matches (0..1)."""
+    g = [x for x in rows if x['HomeTeam'] == team and x['d'] < date][-5:]
+    if not g: return 0
+    pts = sum(3 if int(x['FTHG']) > int(x['FTAG']) else 1 if int(x['FTHG']) == int(x['FTAG']) else 0 for x in g)
+    return pts / (3 * len(g))
+
+def choose(p, mk, form):
+    """One pick per match: decent price, likely enough, with a lean to the home side."""
+    best = None
+    for key, prob in probabilities(p).items():
+        odd = price(mk, key)
+        if not odd or odd < MIN_ODD or prob < MIN_PROB: continue
+        score = prob
+        if key in ('1', '1X'):
+            score += HOME_LEAN + (FORM_LEAN if form >= .6 else 0)
+        if not best or score > best[0]:
+            best = (score, key, odd, prob)
+    return best and best[1:]
 
 def team_stats(rows, team):
     games = [x for x in rows if team in (x['HomeTeam'], x['AwayTeam'])][-10:]
@@ -136,8 +159,10 @@ def markets_from_file(row, h, a):
     o = [num(row, c) for c in ('B365H','B365D','B365A')]
     if not all(o): return None
     dc = lambda x, y: round(1 / (1 / x + 1 / y), 2)
-    return [['Result', [['1',f'{h} to win',o[0]], ['X','Draw',o[1]], ['2',f'{a} to win',o[2]]]],
+    goals = [[k, f'{k} goals', num(row, c)] for k, c in (('Over 2.5','B365>2.5'), ('Under 2.5','B365<2.5')) if num(row, c)]
+    mk = [['Result', [['1',f'{h} to win',o[0]], ['X','Draw',o[1]], ['2',f'{a} to win',o[2]]]],
             ['Double chance', [['1X',f'{h} or draw',dc(o[0],o[1])], ['12','No draw',dc(o[0],o[2])], ['X2',f'{a} or draw',dc(o[1],o[2])]]]]
+    return mk + ([['Goals 2.5', goals]] if goals else [])
 
 def price(mk, key):
     for _, items in mk or []:
@@ -146,7 +171,7 @@ def price(mk, key):
     return None
 
 def result(key, i, j):
-    return {'1':i > j, '2':j > i, '1X':i >= j, 'X2':j >= i, 'Over 1.5':i + j > 1}[key]
+    return {'1':i > j, '2':j > i, '1X':i >= j, 'X2':j >= i, 'Over 1.5':i + j > 1, 'Over 2.5':i + j > 2, 'Under 2.5':i + j < 3}[key]
 
 def main():
     now = dt.datetime.now(dt.timezone.utc)
@@ -200,13 +225,15 @@ def main():
         elif not m.get('live_odds'):
             row = next((r for r in fixtures if r.get('HomeTeam') == h and r.get('AwayTeam') == a), None)
             if row: m['mk'] = markets_from_file(row, m['h'], m['a'])
+        if m.get('v') != RULES:     # rules changed: redo picks for matches not started yet
+            m['r'] = None
         if m['r'] is None:           # a pick is locked once published and never edited
             p = model(rows, h, a, start(m).date())
             if not p: continue
-            key, conf = choose(p)
-            odd = price(m['mk'], key)
-            if odd:
-                m['r'] = [key, odd, round(conf * 100)]
+            got = choose(p, m['mk'], home_form(rows, h, start(m).date()))
+            if got:
+                key, odd, conf = got
+                m['r'], m['v'] = [key, odd, round(conf * 100)], RULES
                 m['approx'] = not m.get('live_odds') and key in ('1X','X2')
         if m['r']:
             m['now'] = price(m['mk'], m['r'][0])

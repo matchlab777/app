@@ -188,12 +188,7 @@ button.set{font-weight:300;color:var(--ink);background:var(--card)}.set span{col
 <div class="bar" id="cbar" hidden><button data-v="feed">Tips</button><button data-v="play">Make a pick</button><button data-v="rank">Ranking</button></div>
 <section id="hot" hidden><p>The picks we are most confident about.</p><div id="hotlist"></div></section>
 <section id="detail" hidden></section>
-<section id="vip" hidden><button class="back" data-v="home">Back</button>
-<div class="hero"><h2>Go VIP</h2><p>Every pick, every day.</p></div>
-<article><ul><li>All our picks, including locked matches</li><li>All member tips</li><li>Full match statistics</li><li>Odds movement alerts (coming soon)</li></ul></article>
-<p><b>Coming soon.</b> All picks are free for now.</p>
-<p id="vmsg" role="status"></p>
-<p><small>Picks are not a promise and you can lose money. 18+ or the legal age where you live.</small></p></section>
+<section id="vip" hidden><div class="hero" style="margin-top:24px"><h2>VIP</h2><p>Coming soon</p></div></section>
 <section id="me" hidden></section>
 <nav id="tabbar" aria-label="Main"><button data-v="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19V5M4 19h16M8 15l4-5 3 3 5-7"/></svg><span>Picks</span></button><button data-v="feed"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-4 3.2-6 6.5-6s5.900 2 6.5 6M16 5a3.5 3.5 0 010 6.500M18 14.500c2 .8 3.200 2.600 3.500 5.500"/></svg><span>Community</span></button><button data-v="vip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8l4.500 4L12 5l4.500 7L21 8l-2 11H5z"/></svg><span>VIP</span></button><button data-v="me"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4.500 4-7 8-7s7.200 2.500 8 7"/></svg><span>Profile</span></button></nav>
 <section id="home"><div class="row" id="days"></div><div class="board" id="board"></div>
@@ -211,7 +206,7 @@ button.set{font-weight:300;color:var(--ink);background:var(--card)}.set span{col
 <script>
 (async()=>{
 const D=await fetch('data.json?'+Date.now()).then(r=>r.json()).catch(()=>({matches:[]}));
-const M=D.matches.map(m=>({...m,sport:'Football',od:!!m.mk,o:m.mk&&m.mk[0][0]==='Result'&&m.mk[0][1].length===3?m.mk[0][1].map(v=>v[2]):null,mem:false,free:true}));
+const M=D.matches.filter(m=>m.r).map(m=>({...m,sport:'Football',od:!!m.mk,o:m.mk&&m.mk[0][0]==='Result'&&m.mk[0][1].length===3?m.mk[0][1].map(v=>v[2]):null,mem:false,free:true}));
 const S={Football:'⚽',Basketball:'🏀',Volleyball:'🏐',Tennis:'🎾',Handball:'🤾'};
 const logo=(n,u)=>u?`<span class="logo">${n[0]}<img src="${u}" alt="" loading="lazy" referrerpolicy="no-referrer" onload="this.parentNode.classList.add('ok')" onerror="this.remove()"></span>`:'';
 const vs=m=>m.hl?`<span class="team">${logo(m.h,m.hl)}${m.h}</span><span class="team">${logo(m.a,m.al)}${m.a}</span>`:`${m.h} vs ${m.a}`;
@@ -274,7 +269,7 @@ if(e.target.className==='post'&&used()<LIMIT){T.unshift({u:['You',0,0],m:M[openR
 tips.onclick=e=>{if(e.target.className==='lock'){show('vip');scrollTo(0,0)}};
 table.onclick=e=>{const u=e.target.dataset.u;if(u){follow[u]=!follow[u];rank()}};
 const bar=document.querySelector('.bar');let last='home';
-const hotM=M.filter(m=>m.r&&m.r[2]>=70&&m.r[1]<2&&m.status==='NS').sort((x,y)=>y.r[2]-x.r[2]);
+const hotM=M.filter(m=>m.r&&m.r[2]>=62&&m.r[1]<2&&m.status==='NS').sort((x,y)=>y.r[2]-x.r[2]);
 hotlist.innerHTML=hotM.map(compact).join('')||'<p>No hot picks right now.</p>';
 function show(v){for(const x of ['home','hot','feed','play','rank','detail','vip','me'])document.getElementById(x).hidden=x!==v;
 const c=v==='feed'||v==='play'||v==='rank';bar.hidden=v!=='home'&&v!=='hot';const tab=v==='hot'||v==='detail'?'home':v==='play'||v==='rank'?'feed':v;
@@ -291,7 +286,6 @@ me.innerHTML=`<div class="who-me"><span class="av">G</span><h2>Guest</h2><p>Sign
 <h3>Following</h3>${f.length?f.map(u=>`<div class="line"><span>${u}</span></div>`).join(''):'<p>You are not following anyone yet.</p>'}
 <h3>Settings</h3><button class="line set">Notifications<span>Soon</span></button><button class="line set" data-go="vip">Membership<span>Free</span></button>`}
 me.onclick=e=>{const g=e.target.closest('[data-go]');if(g){show('vip');scrollTo(0,0)}if(e.target.id==='signin')e.target.textContent='Sign in is coming soon'};
-vip.onclick=e=>{if(e.target.className==='back')show('home');const q=e.target.closest('.plan');if(q)vip.querySelectorAll('.plan').forEach(x=>x.setAttribute('aria-pressed',x===q));if(e.target.id==='join')vmsg.textContent='Membership is coming soon. All picks are free for now.'};
 detail.onclick=e=>{if(e.target.className==='back')show(last)};
 hotlist.onclick=e=>{if(e.target.className==='lock'){show('vip');scrollTo(0,0);return}const c=e.target.closest('.open');if(c)openMatch(M[c.dataset.m])};
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList.contains('open'))e.target.click()});
